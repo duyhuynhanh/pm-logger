@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PM Logger">
+<meta name="theme-color" content="#0a0f0d">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>PM Logger</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#0a0f0d;--surface:#111a16;--border:#1e2e25;
+  --green:#00ff88;--yellow:#ffb347;--red:#ff4444;
+  --text:#e8f5ee;--muted:#4a6b57;
+}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:-apple-system,sans-serif;
+  min-height:100vh;padding:20px 16px;
+  max-width:430px;margin:0 auto;
+  padding-top:env(safe-area-inset-top,20px);
+}
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:20px;
+}
+.logo{font-family:monospace;font-size:13px;color:var(--green);letter-spacing:3px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);transition:all .3s}
+.dot.on{background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+.grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 8px;text-align:center;transition:border-color .3s}
+.card.warn{border-color:var(--yellow)}.card.bad{border-color:var(--red)}
+.card-lbl{font-family:monospace;font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:8px}
+.card-val{font-family:monospace;font-size:22px;font-weight:700;color:var(--green);line-height:1}
+.card-unit{font-size:9px;color:var(--muted);margin-top:3px}
+
+.box{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.box-lbl{font-family:monospace;font-size:9px;color:var(--muted);letter-spacing:1px;margin-bottom:8px}
+
+.who-track{height:5px;background:#1e2e25;border-radius:3px;margin:4px 0}
+.who-fill{height:100%;border-radius:3px;background:var(--green);transition:width .5s,background .5s;max-width:100%}
+.who-ends{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin-top:3px}
+.who-status{font-size:12px;color:var(--green);margin-top:8px;font-weight:600}
+
+.gps-row{display:flex;align-items:flex-start;gap:10px}
+.gps-coords{font-family:monospace;font-size:12px;color:var(--text);line-height:1.6}
+.gps-acc{font-size:11px;color:var(--muted);margin-top:2px}
+
+.stats{display:flex;justify-content:space-between;text-align:center}
+.stat-val{font-family:monospace;font-size:20px;color:var(--green)}
+.stat-lbl{font-size:10px;color:var(--muted);margin-top:3px}
+
+.sensor-row{display:flex;align-items:center;justify-content:space-between}
+.sensor-status{font-size:11px;color:var(--muted)}
+.sensor-status.ok{color:var(--green)}
+.sensor-status.err{color:var(--red)}
+
+button{
+  display:block;width:100%;padding:15px;border:none;
+  border-radius:12px;font-family:monospace;font-size:12px;
+  letter-spacing:2px;text-transform:uppercase;cursor:pointer;
+  margin-bottom:10px;transition:opacity .2s,transform .1s;
+}
+button:active{transform:scale(0.98)}
+#btnStart{background:var(--green);color:#0a0f0d;font-weight:700}
+#btnStart:disabled{background:var(--muted);cursor:not-allowed}
+#btnStop{background:transparent;color:var(--red);border:1px solid var(--red)}
+#btnExport{background:transparent;color:var(--green);border:1px solid var(--green)}
+#btnExport:disabled{color:var(--muted);border-color:var(--muted);cursor:not-allowed}
+
+.install-banner{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:12px;padding:14px 16px;margin-bottom:12px;
+  font-size:12px;color:var(--muted);line-height:1.7;
+  display:none;
+}
+.install-banner strong{color:var(--text)}
+
+.footer{font-size:10px;color:var(--muted);text-align:center;padding:10px 0 20px;line-height:1.7}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">PM LOGGER</div>
+  <div class="dot" id="dot"></div>
+</header>
+
+<!-- Install banner — shown if not installed as PWA -->
+<div class="install-banner" id="installBanner">
+  <strong>Add to Home Screen for best experience</strong><br>
+  Tap <strong>Share →</strong> then <strong>"Add to Home Screen"</strong> in Safari
+</div>
+
+<!-- PM Readings -->
+<div class="grid">
+  <div class="card" id="c1">
+    <div class="card-lbl">PM 1.0</div>
+    <div class="card-val" id="pm1">--</div>
+    <div class="card-unit">μg/m³</div>
+  </div>
+  <div class="card" id="c25">
+    <div class="card-lbl">PM 2.5</div>
+    <div class="card-val" id="pm25">--</div>
+    <div class="card-unit">μg/m³</div>
+  </div>
+  <div class="card" id="c10">
+    <div class="card-lbl">PM 10</div>
+    <div class="card-val" id="pm10">--</div>
+    <div class="card-unit">μg/m³</div>
+  </div>
+</div>
+
+<!-- WHO bar -->
+<div class="box">
+  <div class="box-lbl">WHO PM2.5 DAILY LIMIT — 15 μg/m³</div>
+  <div class="who-track"><div class="who-fill" id="wf" style="width:0%"></div></div>
+  <div class="who-ends"><span>0</span><span>15</span><span>30+</span></div>
+  <div class="who-status" id="ws">Waiting for sensor...</div>
+</div>
+
+<!-- Sensor connection -->
+<div class="box">
+  <div class="sensor-row">
+    <div class="box-lbl" style="margin:0">SENSOR CONNECTION</div>
+    <div class="sensor-status" id="sensorStatus">Not connected</div>
+  </div>
+  <div style="margin-top:8px;font-size:11px;color:var(--muted)">
+    Connect to WiFi: <span style="color:var(--text);font-family:monospace">PM_Sensor</span>
+    &nbsp;pw: <span style="color:var(--text);font-family:monospace">cleanair1</span>
+  </div>
+</div>
+
+<!-- GPS -->
+<div class="box">
+  <div class="box-lbl">GPS LOCATION</div>
+  <div class="gps-row">
+    <div style="font-size:18px">📍</div>
+    <div>
+      <div class="gps-coords" id="gpsCoords">Waiting for GPS...</div>
+      <div class="gps-acc" id="gpsAcc"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="box">
+  <div class="stats">
+    <div><div class="stat-val" id="rc">0</div><div class="stat-lbl">Rows</div></div>
+    <div><div class="stat-val" id="dur">0:00</div><div class="stat-lbl">Duration</div></div>
+    <div><div class="stat-val" id="gf">0</div><div class="stat-lbl">GPS fixes</div></div>
+  </div>
+</div>
+
+<button id="btnStart" onclick="startLog()">▶ Start Logging</button>
+<button id="btnStop" onclick="stopLog()" style="display:none">■ Stop</button>
+<button id="btnExport" onclick="doExport()" disabled>↓ Export CSV</button>
+
+<div class="footer">
+  Power on device → Connect to PM_Sensor WiFi<br>
+  Open this app → Tap Start
+</div>
+
+<script>
+// ESP32 endpoint — only reachable when connected to PM_Sensor WiFi
+var ESP32 = 'http://192.168.4.1';
+
+var logging = false, rows = [], startTime = null;
+var dt = null, pt = null, wid = null;
+var lat = null, lon = null, acc = null, gpsCount = 0;
+
+// Show install banner if running in Safari (not standalone)
+if (!window.navigator.standalone) {
+  document.getElementById('installBanner').style.display = 'block';
+}
+
+// GPS
+function startGPS() {
+  if (!navigator.geolocation) {
+    document.getElementById('gpsCoords').textContent = 'GPS not available';
+    return;
+  }
+  wid = navigator.geolocation.watchPosition(
+    function(p) {
+      lat = p.coords.latitude;
+      lon = p.coords.longitude;
+      acc = p.coords.accuracy;
+      gpsCount++;
+      document.getElementById('gpsCoords').textContent =
+        lat.toFixed(6) + ', ' + lon.toFixed(6);
+      document.getElementById('gpsAcc').textContent =
+        'Accuracy: ±' + Math.round(acc) + 'm';
+      document.getElementById('gf').textContent = gpsCount;
+    },
+    function(e) {
+      document.getElementById('gpsCoords').textContent = 'Error: ' + e.message;
+    },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+  );
+}
+
+// Poll ESP32 for PM
+function pollPM() {
+  fetch(ESP32 + '/pm', { signal: AbortSignal.timeout(3000) })
+    .then(r => r.json())
+    .then(function(d) {
+      if (!d.ok) return;
+      document.getElementById('pm1').textContent  = d.pm1;
+      document.getElementById('pm25').textContent = d.pm25;
+      document.getElementById('pm10').textContent = d.pm10;
+      document.getElementById('dot').className = 'dot on';
+      document.getElementById('sensorStatus').textContent = 'Connected ✓';
+      document.getElementById('sensorStatus').className = 'sensor-status ok';
+
+      // WHO bar
+      var pct = Math.min((d.pm25 / 30) * 100, 100);
+      var f = document.getElementById('wf');
+      f.style.width = pct + '%';
+      var s, c;
+      if      (d.pm25 <= 5)  { s = '✓ WHO Annual Target';    c = '#00ff88'; }
+      else if (d.pm25 <= 15) { s = '✓ Below Daily Limit';    c = '#00ff88'; }
+      else if (d.pm25 <= 25) { s = '⚠ Above WHO Guideline';  c = '#ffb347'; }
+      else                   { s = '✗ High — Limit Exposure'; c = '#ff4444'; }
+      f.style.background = c;
+      document.getElementById('ws').textContent = s;
+      document.getElementById('ws').style.color = c;
+      document.getElementById('c25').className =
+        'card' + (d.pm25 > 25 ? ' bad' : d.pm25 > 15 ? ' warn' : '');
+
+      // Log row
+      if (logging && lat !== null) {
+        rows.push([
+          new Date().toISOString(),
+          lat.toFixed(6), lon.toFixed(6),
+          Math.round(acc) || '',
+          d.pm1, d.pm25, d.pm10
+        ]);
+        document.getElementById('rc').textContent = rows.length;
+      }
+    })
+    .catch(function() {
+      document.getElementById('dot').className = 'dot';
+      document.getElementById('sensorStatus').textContent = 'Not connected';
+      document.getElementById('sensorStatus').className = 'sensor-status err';
+    });
+}
+
+function tick() {
+  var e = Math.floor((Date.now() - startTime) / 1000);
+  var m = Math.floor(e / 60), s = e % 60;
+  document.getElementById('dur').textContent = m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function startLog() {
+  rows = []; startTime = Date.now(); logging = true; gpsCount = 0;
+  document.getElementById('btnStart').style.display = 'none';
+  document.getElementById('btnStop').style.display = 'block';
+  document.getElementById('btnExport').disabled = true;
+  document.getElementById('rc').textContent = '0';
+  document.getElementById('dur').textContent = '0:00';
+  document.getElementById('gf').textContent = '0';
+  startGPS();
+  pt = setInterval(pollPM, 2000);
+  dt = setInterval(tick, 1000);
+}
+
+function stopLog() {
+  logging = false;
+  clearInterval(pt); clearInterval(dt);
+  if (wid !== null) navigator.geolocation.clearWatch(wid);
+  document.getElementById('btnStop').style.display = 'none';
+  document.getElementById('btnStart').style.display = 'block';
+  document.getElementById('btnExport').disabled = rows.length === 0;
+  document.getElementById('dot').className = 'dot';
+}
+
+function doExport() {
+  var csv = 'timestamp,latitude,longitude,gps_accuracy_m,pm1,pm25,pm10\n';
+  rows.forEach(function(r) { csv += r.join(',') + '\n'; });
+  var b = new Blob([csv], { type: 'text/csv' });
+  var u = URL.createObjectURL(b);
+  var a = document.createElement('a');
+  a.href = u;
+  a.download = 'pm_' + new Date().toISOString().slice(0,19).replace(/:/g,'-') + '.csv';
+  a.click();
+  URL.revokeObjectURL(u);
+}
+
+// Start polling immediately for live PM display
+setInterval(pollPM, 2000);
+startGPS();
+</script>
+<script>if("serviceWorker"in navigator)navigator.serviceWorker.register("/sw.js");</script>
+</body>
+</html>
